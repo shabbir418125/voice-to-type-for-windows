@@ -1,0 +1,49 @@
+name: Build Windows App
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt pyinstaller
+
+      - name: Download offline models
+        run: python download_models.py
+
+      - name: Build app
+        run: >
+          pyinstaller --onedir --noconsole --name VoiceTyper
+          --collect-all vosk --collect-all faster_whisper --collect-all ctranslate2
+          --collect-all sounddevice --collect-all av --collect-all tokenizers
+          --copy-metadata huggingface_hub --copy-metadata tqdm --copy-metadata numpy
+          --copy-metadata tokenizers --copy-metadata requests --copy-metadata packaging
+          --copy-metadata filelock --copy-metadata pyyaml
+          voice_typer.py
+
+      - name: Add models and readme to app folder
+        shell: pwsh
+        run: |
+          Copy-Item -Recurse models dist/VoiceTyper/models
+          Copy-Item README.md dist/VoiceTyper/README.md
+          Compress-Archive -Path dist/VoiceTyper -DestinationPath VoiceTyper-Windows.zip
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ github.run_number }}
+          name: Voice Typer v${{ github.run_number }}
+          files: VoiceTyper-Windows.zip
